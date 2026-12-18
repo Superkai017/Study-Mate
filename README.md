@@ -26,7 +26,7 @@ Later, only if needed: questions about AUPP policy from the student handbook
 | Part      | Approach |
 |-----------|----------|
 | Telegram  | `python-telegram-bot` with long polling. Its `JobQueue` sends reminders, so reminders do not depend on the AI. |
-| Timetable | `timetable.yaml`, copied from the class schedule (Notion, or a once-a-term SIS export). |
+| Timetable | `data/timetable.yaml`, edited by hand once a term. |
 | Deadlines | Canvas calendar feed (iCal link), fetched every few hours and parsed with `icalendar`. No API token needed. |
 | Storage   | One SQLite file: `deadlines` (uid, course, title, due_at, done) and `reminders` (text, remind_at, sent). |
 | AI        | One model call with three tools: `get_schedule`, `get_deadlines`, `add_reminder`. |

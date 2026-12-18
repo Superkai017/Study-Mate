@@ -224,3 +224,6 @@ __marimo__/
 
 # Project virtual environment
 Ai enginner venv/
+
+# Local databases
+*.db

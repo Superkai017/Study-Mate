@@ -59,11 +59,9 @@ submission status, SIS automation, splitting into many modules, web UI.
 - The Canvas calendar feed URL works without a password. Treat it as a secret.
 - When following Canvas pagination links, never send the token to another host
   (`canvas.py` `_get_paginated` checks this; keep that check).
-- AUPP SIS: no official API. Only a manual, once-a-term export to
-  `timetable.yaml` using the user's own session. Keep only course, time, room
-  and dates; drop personal data and lecturers' contact details. Never commit
-  raw SIS JSON. Never fetch SIS on a schedule. AUPP IT must approve any
-  further automation.
+- AUPP SIS: dropped (2026-12-18). The user decided to use Canvas only. Do not
+  build SIS scraping, cookie-based fetches or SIS MCP tools. The timetable is
+  edited by hand in `data/timetable.yaml`.
 
 ## Environment
 

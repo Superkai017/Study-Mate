@@ -1,0 +1,32 @@
+# Weekly class timetable. Times are local Phnom Penh time (Asia/Phnom_Penh).
+# Days: Mon Tue Wed Thu Fri Sat Sun. Quote times ("09:00"), or YAML misreads them.
+# Sample data: replace with your real schedule.
+
+classes:
+  - course: COSC 221
+    title: Computer Science B
+    days: [Mon, Wed]
+    start: "08:00"
+    end: "09:30"
+    room: B204
+
+  - course: COSC 331
+    title: Operating Systems
+    days: [Tue, Thu]
+    start: "10:00"
+    end: "11:30"
+    room: A301
+
+  - course: ITM 201
+    title: Java Programming I
+    days: [Mon, Wed]
+    start: "13:00"
+    end: "14:30"
+    room: Lab 2
+
+  - course: INF 604
+    title: Data Analysis I
+    days: [Fri]
+    start: "09:00"
+    end: "12:00"
+    room: C105
