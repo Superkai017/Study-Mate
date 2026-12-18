@@ -38,6 +38,9 @@ def load_config() -> Config:
         canvas_base_url=os.environ.get(
             "CANVAS_BASE_URL", "https://aupp.instructure.com"
         ).strip(),
-        canvas_token=os.environ.get("CANVAS_TOKEN", "").strip(),
+        # CANVAS_API_TOKEN matches the root canvas.py script; CANVAS_TOKEN is the old name.
+        canvas_token=(
+            os.environ.get("CANVAS_API_TOKEN") or os.environ.get("CANVAS_TOKEN") or ""
+        ).strip(),
         timezone=ZoneInfo(os.environ.get("TIMEZONE", "Asia/Phnom_Penh").strip()),
     )
