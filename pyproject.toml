@@ -12,6 +12,9 @@ dependencies = [
     "python-dotenv",
     "PyYAML",
     "tzdata",
+    "langchain-core",
+    "langchain-groq",
+    "langchain-nvidia-ai-endpoints",
 ]
 
 [tool.setuptools.packages.find]

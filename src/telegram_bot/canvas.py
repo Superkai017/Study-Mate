@@ -8,7 +8,8 @@ All datetimes returned are timezone-aware UTC.
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
@@ -27,6 +28,23 @@ class Grade:
     score: float
     points_possible: float
     graded_at: datetime
+
+
+@dataclass(frozen=True)
+class CourseTotal:
+    course: str
+    term: str
+    score: float | None  # current total in percent; None when Canvas hides it
+    grade: str | None  # letter grade, if the course uses a grading scheme
+
+
+@dataclass(frozen=True)
+class Announcement:
+    id: str
+    course: str
+    title: str
+    message: str  # plain text, HTML removed
+    posted_at: datetime
 
 
 # --- Low-level HTTP -------------------------------------------------------
@@ -70,7 +88,7 @@ def _get_paginated(base_url, token, path, params=None):
 
 
 def get_courses(base_url, token, active_only=False):
-    params = {"include[]": "term"}
+    params = {"include[]": ["term", "total_scores"]}
     if active_only:
         params["enrollment_state"] = "active"
     return _get_paginated(base_url, token, "courses", params)
@@ -123,14 +141,30 @@ def _course_label(course):
     return course.get("course_code") or course.get("name") or f"Course {course.get('id')}"
 
 
-def _active_courses(base_url, token):
-    return [c for c in get_courses(base_url, token, active_only=True) if isinstance(c, dict)]
+def _term_start(course):
+    return (course.get("term") or {}).get("start_at") or ""
+
+
+def _current_courses(base_url, token):
+    """Courses of the current term.
+
+    Between terms Canvas reports no active courses, so fall back to the
+    courses of the most recent term.
+    """
+    active = [c for c in get_courses(base_url, token, active_only=True) if isinstance(c, dict)]
+    if active:
+        return active
+    courses = [c for c in get_courses(base_url, token) if isinstance(c, dict)]
+    if not courses:
+        return []
+    latest = max(_term_start(c) for c in courses)
+    return [c for c in courses if _term_start(c) == latest]
 
 
 def get_upcoming_assignments(base_url, token):
     """Assignments in active courses that are due in the future and not yet submitted."""
     result = []
-    for course in _active_courses(base_url, token):
+    for course in _current_courses(base_url, token):
         for item in get_assignments(base_url, token, course["id"], bucket="future"):
             if not isinstance(item, dict):
                 continue
@@ -147,7 +181,7 @@ def get_upcoming_assignments(base_url, token):
 def get_grades(base_url, token):
     """Graded assignments in active courses, with score and grading time."""
     result = []
-    for course in _active_courses(base_url, token):
+    for course in _current_courses(base_url, token):
         for item in get_assignments(base_url, token, course["id"]):
             if not isinstance(item, dict) or not is_graded(item):
                 continue
@@ -164,4 +198,78 @@ def get_grades(base_url, token):
                     graded_at=graded_at,
                 )
             )
+    return result
+
+
+class _TextExtractor(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+
+def html_to_text(html):
+    parser = _TextExtractor()
+    parser.feed(html or "")
+    return " ".join(" ".join(parser.parts).split())
+
+
+def get_announcements(base_url, token, days_back=14):
+    """Announcements in active courses from the last `days_back` days, newest first."""
+    labels = {f"course_{c['id']}": _course_label(c) for c in _current_courses(base_url, token)}
+    if not labels:
+        return []
+    now = datetime.now(timezone.utc)
+    params = {
+        "context_codes[]": list(labels),
+        "start_date": (now - timedelta(days=days_back)).date().isoformat(),
+        "end_date": (now + timedelta(days=1)).date().isoformat(),
+    }
+    result = []
+    for item in _get_paginated(base_url, token, "announcements", params):
+        if not isinstance(item, dict):
+            continue
+        posted_at = _parse_time(item.get("posted_at"))
+        if posted_at is None:
+            continue
+        result.append(
+            Announcement(
+                id=str(item["id"]),
+                course=labels.get(item.get("context_code"), ""),
+                title=item.get("title") or "Untitled",
+                message=html_to_text(item.get("message")),
+                posted_at=posted_at,
+            )
+        )
+    return sorted(result, key=lambda a: a.posted_at, reverse=True)
+
+
+def get_course_totals(base_url, token, all_terms=False):
+    """Current total score (percent) per course, as Canvas computes it.
+
+    Courses of the current term by default; every course with `all_terms`.
+    """
+    courses = (
+        [c for c in get_courses(base_url, token) if isinstance(c, dict)]
+        if all_terms
+        else _current_courses(base_url, token)
+    )
+    result = []
+    for course in sorted(courses, key=_term_start, reverse=True):
+        student = next(
+            (e for e in course.get("enrollments") or [] if e.get("type") == "student"), None
+        )
+        if student is None:
+            continue
+        score = student.get("computed_current_score")
+        result.append(
+            CourseTotal(
+                course=_course_label(course),
+                term=(course.get("term") or {}).get("name") or "",
+                score=float(score) if score is not None else None,
+                grade=student.get("computed_current_grade"),
+            )
+        )
     return result

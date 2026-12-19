@@ -238,3 +238,61 @@ async def test_grades_shows_latest_ten_newest_first(monkeypatch):
     assert len(lines) == 11
     assert lines[1].endswith("C G11: 11/10")
     assert lines[-1].endswith("C G2: 2/10")
+
+
+def test_announcements_ask_active_courses_and_strip_html(monkeypatch):
+    seen = []
+    routes = {
+        "/api/v1/courses": [{"id": 7, "course_code": "CSC 101"}],
+        "/api/v1/announcements": [
+            {"id": 1, "title": "Old", "message": "<p>a</p>", "posted_at": iso(NOW - timedelta(days=2)),
+             "context_code": "course_7"},
+            {"id": 2, "title": "New", "message": "<p>Quiz &amp; lab<br>moved</p>",
+             "posted_at": iso(NOW), "context_code": "course_7"},
+            {"id": 3, "title": "Draft", "posted_at": None, "context_code": "course_7"},
+        ],
+    }
+    monkeypatch.setattr(canvas, "urlopen", fake_urlopen(routes, seen))
+    items = canvas.get_announcements(BASE, TOKEN, days_back=7)
+
+    assert [(a.id, a.course, a.title) for a in items] == [("2", "CSC 101", "New"), ("1", "CSC 101", "Old")]
+    assert items[0].message == "Quiz & lab moved"
+    query = parse_qs(urlsplit(seen[-1].full_url).query)
+    assert query["context_codes[]"] == ["course_7"]
+
+
+def test_course_totals_read_student_enrollment(monkeypatch):
+    seen = []
+    term = {"name": "Fall 2026", "start_at": "2026-08-20T00:00:00Z"}
+    routes = {"/api/v1/courses": [
+        {"id": 1, "course_code": "CSC 101", "term": term, "enrollments": [
+            {"type": "student", "computed_current_score": 91.79, "computed_current_grade": "A-"}]},
+        {"id": 2, "course_code": "MATH 201", "term": term, "enrollments": [
+            {"type": "student", "computed_current_score": None}]},
+        {"id": 3, "course_code": "TA 1", "term": term, "enrollments": [{"type": "ta"}]},
+    ]}
+    monkeypatch.setattr(canvas, "urlopen", fake_urlopen(routes, seen))
+    totals = canvas.get_course_totals(BASE, TOKEN)
+
+    assert totals == [
+        canvas.CourseTotal("CSC 101", "Fall 2026", 91.79, "A-"),
+        canvas.CourseTotal("MATH 201", "Fall 2026", None, None),
+    ]
+    query = parse_qs(urlsplit(seen[0].full_url).query)
+    assert "total_scores" in query["include[]"]
+
+
+def test_current_courses_fall_back_to_latest_term_between_terms(monkeypatch):
+    old = {"name": "Spring 2026", "start_at": "2026-01-10T00:00:00Z"}
+    new = {"name": "Fall 2026", "start_at": "2026-08-20T00:00:00Z"}
+    all_courses = [
+        {"id": 1, "course_code": "OLD 1", "term": old},
+        {"id": 2, "course_code": "NEW 1", "term": new},
+        {"id": 3, "course_code": "NEW 2", "term": new},
+    ]
+
+    def courses(query):
+        return [] if query.get("enrollment_state") == ["active"] else all_courses
+
+    monkeypatch.setattr(canvas, "urlopen", fake_urlopen({"/api/v1/courses": courses}))
+    assert [c["course_code"] for c in canvas._current_courses(BASE, TOKEN)] == ["NEW 1", "NEW 2"]
