@@ -26,11 +26,15 @@ submission status, SIS automation, splitting into many modules, web UI.
   `/announcements`; plain-text messages go to the AI agent.
 - `src/telegram_bot/agent/`: `llm.py` (the only provider swap point),
   `prompts.py`, `tools.py` (`get_schedule`, `get_deadlines`,
-  `get_announcements`, `get_grades`), `agent.py` (tool loop, never raises).
+  `get_announcements`, `get_grades`, `search_school_docs`, `add_reminder`,
+  `list_reminders`), `knowledge.py` (heading split + keyword search over
+  `data/*.md`), `agent.py` (tool loop, never raises).
+- Reminder job runs every minute and needs no AI. `/reminders` lists pending.
+- `data/02-academic-record.md` and `data/degree-audit.md` hold personal
+  grades: gitignored, keep it that way.
 - Between terms Canvas has no `active` courses; `canvas._current_courses`
   falls back to the latest term.
-- Next tools: `get_assignment_details`, `add_reminder`/`list_reminders`,
-  `search_school_docs` (keyword search over `data/*.md`, no vector DB).
+- Next tool: `get_assignment_details` (homework help).
 - Tests in `tests/` with fake model and fake Canvas.
 - AI: open-weight models only, zero budget. No paid APIs (no Claude/OpenAI).
   Primary: Groq free tier through `langchain-groq` (`ChatGroq`), key in

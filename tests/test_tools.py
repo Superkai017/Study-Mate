@@ -126,3 +126,99 @@ def test_grades_tool_shows_totals_points_and_hidden(tools, monkeypatch):
     assert "MATH 201: hidden by instructor" in text
     assert text.index("Quiz") < text.index("Lab 1")
     assert "MATH" not in tools["get_grades"].invoke({"course": "csc"})
+
+
+DOCS = {
+    "01-calendar.md": """---
+title: Academic Calendar Spring 2027
+---
+
+# Academic Calendar: Spring 2027
+
+| 2027-01-05 | Tue | Deadline for tuition payment |
+| 2027-01-11 | Mon | First day of classes |
+""",
+    "02-record.md": """---
+title: Academic record
+---
+
+# Academic record
+
+## Summary: GPA, academic standing, credits
+
+- Cumulative GPA: 3.47
+
+## Fall 2026 grades (term GPA 3.67)
+
+| COSC 221 | Computer Science B | A |
+""",
+}
+
+
+@pytest.fixture
+def doc_tools(tmp_path):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    for name, text in DOCS.items():
+        (docs / name).write_text(text, encoding="utf-8")
+    db = tmp_path / "test.db"
+    storage.init_db(db)
+    tools = make_tools(make_config(), db_path=db, docs_dir=docs)
+    return {t.name: t for t in tools}, db
+
+
+def test_search_finds_tuition_deadline_and_gpa(doc_tools):
+    tools, _ = doc_tools
+    text = tools["search_school_docs"].invoke({"query": "tuition payment deadline"})
+    assert text.startswith("[Academic Calendar Spring 2027 > Academic Calendar: Spring 2027]")
+    assert "2027-01-05" in text
+
+    text = tools["search_school_docs"].invoke({"query": "cumulative GPA"})
+    assert text.startswith("[Academic record > Summary: GPA, academic standing, credits]")
+    assert "3.47" in text
+
+
+def test_search_reports_nothing_found(doc_tools):
+    tools, _ = doc_tools
+    assert "Nothing found" in tools["search_school_docs"].invoke({"query": "parking"})
+
+
+def test_search_matches_word_forms(doc_tools):
+    tools, _ = doc_tools
+    assert "2027-01-05" in tools["search_school_docs"].invoke({"query": "payments"})
+
+
+def test_add_and_list_reminders_in_local_time(doc_tools):
+    tools, db = doc_tools
+    when = (NOW.astimezone(TZ) + timedelta(days=2)).replace(hour=9, minute=0, second=0)
+    reply = tools["add_reminder"].invoke({"text": "Pay tuition", "when": f"{when:%Y-%m-%d %H:%M}"})
+    assert reply.startswith("Reminder set for") and "09:00" in reply
+
+    [saved] = storage.pending_reminders(db)
+    assert saved.remind_at == when.astimezone(timezone.utc)  # stored in UTC
+    assert "09:00  Pay tuition" in tools["list_reminders"].invoke({})
+
+
+def test_add_reminder_rejects_past_and_bad_time(doc_tools):
+    tools, db = doc_tools
+    assert "past" in tools["add_reminder"].invoke({"text": "x", "when": "2020-01-01 09:00"})
+    assert "Could not read" in tools["add_reminder"].invoke({"text": "x", "when": "next friday"})
+    assert storage.pending_reminders(db) == []
+
+
+@pytest.mark.asyncio
+async def test_reminder_job_sends_due_once(tmp_path, monkeypatch):
+    db = tmp_path / "test.db"
+    storage.init_db(db)
+    monkeypatch.setattr(handlers, "DB_PATH", db)
+    storage.add_reminder(db, "Pay tuition", NOW - timedelta(minutes=1))
+    storage.add_reminder(db, "Later", NOW + timedelta(days=1))
+    bot = SimpleNamespace(send_message=AsyncMock())
+    context = SimpleNamespace(bot_data={"config": make_config()}, bot=bot)
+
+    await handlers.send_due_reminders(context)
+    await handlers.send_due_reminders(context)
+
+    bot.send_message.assert_called_once()
+    assert bot.send_message.call_args.kwargs["text"] == "Reminder: Pay tuition"
+    assert [r.text for r in storage.pending_reminders(db)] == ["Later"]

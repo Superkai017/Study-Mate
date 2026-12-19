@@ -8,14 +8,20 @@ from pathlib import Path
 
 from langchain_core.tools import tool
 
-from .. import canvas
-from ..config import TIMETABLE_PATH, Config
+from .. import canvas, storage
+from ..config import DB_PATH, DOCS_DIR, TIMETABLE_PATH, Config
+from . import knowledge
 from ..timetable import DAYS, classes_by_day, classes_on, format_session, load_timetable
 
 NO_CANVAS = "Canvas is not set up (no API token)."
 
 
-def make_tools(config: Config, timetable_path: Path = TIMETABLE_PATH) -> list:
+def make_tools(
+    config: Config,
+    timetable_path: Path = TIMETABLE_PATH,
+    db_path: Path = DB_PATH,
+    docs_dir: Path = DOCS_DIR,
+) -> list:
     tz = config.timezone
 
     @tool(parse_docstring=True)
@@ -138,4 +144,57 @@ def make_tools(config: Config, timetable_path: Path = TIMETABLE_PATH) -> list:
             )
         return "\n".join(lines)
 
-    return [get_schedule, get_deadlines, get_announcements, get_grades]
+    @tool(parse_docstring=True)
+    def search_school_docs(query: str) -> str:
+        """Search the student's school documents: academic calendar (term dates, \
+holidays, tuition payment deadline), official transcript (letter grades, term \
+and cumulative GPA, academic standing, credits), degree audit (required and \
+remaining courses), academic policies and the student handbook.
+
+        Args:
+            query: Keywords, for example "tuition deadline", "cumulative GPA" or "withdraw W grade".
+        """
+        # Read on every call so edits to data/*.md apply without a restart.
+        found = knowledge.search(knowledge.load_sections(docs_dir), query)
+        if not found:
+            return "Nothing found in the school documents."
+        return "\n\n".join(
+            f"[{s.source} > {s.heading}]\n{s.text[:2500]}" for s in found
+        )
+
+    @tool(parse_docstring=True)
+    def add_reminder(text: str, when: str) -> str:
+        """Set a reminder; the bot sends the text at that time.
+
+        Args:
+            text: What to remind about.
+            when: Local date and time as "YYYY-MM-DD HH:MM", for example "2027-01-04 09:00".
+        """
+        try:
+            remind_at = datetime.fromisoformat(when.strip())
+        except ValueError:
+            return f"Could not read time {when!r}. Use YYYY-MM-DD HH:MM."
+        if remind_at.tzinfo is None:
+            remind_at = remind_at.replace(tzinfo=tz)
+        if remind_at <= datetime.now(timezone.utc):
+            return "That time is in the past. Pick a future time."
+        storage.add_reminder(db_path, text, remind_at)
+        return f"Reminder set for {remind_at.astimezone(tz):%a %d %b %Y %H:%M}: {text}"
+
+    @tool
+    def list_reminders() -> str:
+        """List reminders that are not sent yet."""
+        pending = storage.pending_reminders(db_path)
+        if not pending:
+            return "No reminders set."
+        return "\n".join(f"{r.remind_at.astimezone(tz):%a %d %b %Y %H:%M}  {r.text}" for r in pending)
+
+    return [
+        get_schedule,
+        get_deadlines,
+        get_announcements,
+        get_grades,
+        search_school_docs,
+        add_reminder,
+        list_reminders,
+    ]

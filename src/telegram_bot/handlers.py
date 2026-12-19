@@ -193,6 +193,28 @@ async def check_announcements(context: ContextTypes.DEFAULT_TYPE) -> None:
         storage.mark_announcements_seen(DB_PATH, [a.id], now)
 
 
+async def reminders(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    tz = _config(context).timezone
+    pending = storage.pending_reminders(DB_PATH)
+    if not pending:
+        await update.message.reply_text("No reminders set. Ask me in plain text to set one.")
+        return
+    lines = ["Reminders"] + [
+        f"{r.remind_at.astimezone(tz):%a %d %b %H:%M}  {r.text}" for r in pending
+    ]
+    await update.message.reply_text("\n".join(lines))
+
+
+async def send_due_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Job: send reminders whose time has come. Does not use the AI."""
+    config = _config(context)
+    for reminder in storage.due_reminders(DB_PATH, datetime.now(timezone.utc)):
+        await context.bot.send_message(
+            chat_id=config.allowed_user_id, text=f"Reminder: {reminder.text}"[:TELEGRAM_LIMIT]
+        )
+        storage.mark_reminder_sent(DB_PATH, reminder.id)
+
+
 # Single source for handler registration, set_my_commands and the /help text.
 COMMANDS = [
     ("start", "Greeting and command list", start),
@@ -201,5 +223,6 @@ COMMANDS = [
     ("due", "Upcoming assignments", due),
     ("grades", "Latest grades", grades),
     ("announcements", "Canvas announcements, last 7 days", announcements),
+    ("reminders", "Reminders not sent yet", reminders),
     ("help", "Command list", help_command),
 ]

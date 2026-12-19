@@ -10,7 +10,7 @@ from .agent.agent import Agent
 from .agent.llm import get_chat_model
 from .agent.tools import make_tools
 from .config import DB_PATH, load_config
-from .handlers import COMMANDS, chat, check_announcements
+from .handlers import COMMANDS, chat, check_announcements, send_due_reminders
 
 ANNOUNCEMENT_CHECK_SECONDS = 3 * 60 * 60
 
@@ -27,6 +27,8 @@ def main() -> None:
     )
     # httpx logs every request URL at INFO, and Telegram URLs contain the bot token.
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    # The reminder job runs every minute; do not log each run.
+    logging.getLogger("apscheduler").setLevel(logging.WARNING)
 
     config = load_config()
     storage.init_db(DB_PATH)
@@ -48,6 +50,7 @@ def main() -> None:
     app.job_queue.run_repeating(
         check_announcements, interval=ANNOUNCEMENT_CHECK_SECONDS, first=60
     )
+    app.job_queue.run_repeating(send_due_reminders, interval=60, first=5)
 
     logging.getLogger(__name__).info("Bot started; polling for updates.")
     app.run_polling(allowed_updates=Update.ALL_TYPES)

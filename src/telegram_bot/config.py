@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TIMETABLE_PATH = REPO_ROOT / "data" / "timetable.yaml"
 DB_PATH = REPO_ROOT / "data" / "rean_mate.db"
+DOCS_DIR = REPO_ROOT / "data"  # school documents, *.md
 
 
 @dataclass(frozen=True)

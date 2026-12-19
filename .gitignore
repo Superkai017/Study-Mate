@@ -227,3 +227,10 @@ Ai enginner venv/
 
 # Local databases
 *.db
+
+# Personal Canvas exports (grades)
+data/canvas_history.csv
+
+# Personal academic record and degree audit (grades)
+data/02-academic-record.md
+data/degree-audit.md
