@@ -11,8 +11,17 @@ import os
 import sys
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit
-from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
+
+# Shared Canvas client lives in the bot package (src/telegram_bot/canvas.py).
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+from telegram_bot.canvas import (  # noqa: E402
+    get_assignment,
+    get_assignments,
+    get_courses,
+    get_submissions,
+    is_graded,
+)
 
 
 DEFAULT_CANVAS_URL = "https://aupp.instructure.com"
@@ -35,79 +44,6 @@ def get_token():
                 value = value[1:-1]
             return value
     return ""
-
-
-def _get_json(url, token):
-    request = Request(url, headers={"Authorization": f"Bearer {token}"})
-    with urlopen(request, timeout=20) as response:
-        return json.load(response), response.headers.get("Link", "")
-
-
-def _next_link(link_header):
-    for part in link_header.split(","):
-        url, _, params = part.partition(";")
-        if 'rel="next"' in params:
-            return url.strip().strip("<>")
-    return None
-
-
-def _get_paginated(base_url, token, path, params=None):
-    """Fetch every page of a Canvas list endpoint by following Link headers."""
-    query = urlencode({"per_page": 100, **(params or {})}, doseq=True)
-    url = f"{base_url.rstrip('/')}/api/v1/{path}?{query}"
-    host = urlsplit(base_url).netloc
-    items = []
-
-    while url:
-        page, link_header = _get_json(url, token)
-        if not isinstance(page, list):
-            raise ValueError("Canvas returned an unexpected response.")
-        items.extend(page)
-
-        url = _next_link(link_header)
-        # Never send the token to a host other than the configured Canvas.
-        if url and urlsplit(url).netloc != host:
-            raise ValueError("Canvas pagination pointed to another host.")
-    return items
-
-
-def get_courses(base_url, token):
-    return _get_paginated(base_url, token, "courses", {"include[]": "term"})
-
-
-def get_assignments(base_url, token, course_id):
-    """List a course's assignments, with the current user's submission."""
-    return _get_paginated(
-        base_url,
-        token,
-        f"courses/{course_id}/assignments",
-        {"include[]": "submission", "order_by": "due_at"},
-    )
-
-
-def get_submissions(base_url, token, course_id, assignment_id):
-    """List all submissions for an assignment. Needs teacher or TA access."""
-    return _get_paginated(
-        base_url,
-        token,
-        f"courses/{course_id}/assignments/{assignment_id}/submissions",
-    )
-
-
-def get_assignment(base_url, token, course_id, assignment_id):
-    url = (
-        f"{base_url.rstrip('/')}/api/v1/courses/{course_id}"
-        f"/assignments/{assignment_id}?include[]=submission"
-    )
-    assignment, _ = _get_json(url, token)
-    if not isinstance(assignment, dict):
-        raise ValueError("Canvas returned an unexpected response.")
-    return assignment
-
-
-def is_graded(assignment):
-    submission = assignment.get("submission")
-    return isinstance(submission, dict) and submission.get("workflow_state") == "graded"
 
 
 def format_score(submission, points_possible):

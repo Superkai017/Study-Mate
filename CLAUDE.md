@@ -22,9 +22,20 @@ submission status, SIS automation, splitting into many modules, web UI.
 - `canvas.py`: standalone Canvas REST API script (token in `.env`). Lists
   courses, graded assignments, one assignment. AUPP allows student API tokens
   (verified: the script works with a real token).
-- `src/telegram_bot/bot.py`: empty. The plan says "one script, bot.py"; keep
-  the bot in this one file until it grows too big.
-- No tests yet, although a commit message mentions them.
+- `src/telegram_bot/`: bot with `/today`, `/week`, `/due`, `/grades`,
+  `/announcements`; plain-text messages go to the AI agent.
+- `src/telegram_bot/agent/`: `llm.py` (the only provider swap point),
+  `prompts.py`, `tools.py` (`get_schedule`, `get_deadlines`,
+  `get_announcements`, `get_grades`, `search_school_docs`, `add_reminder`,
+  `list_reminders`), `knowledge.py` (heading split + keyword search over
+  `data/*.md`), `agent.py` (tool loop, never raises).
+- Reminder job runs every minute and needs no AI. `/reminders` lists pending.
+- `data/02-academic-record.md` and `data/degree-audit.md` hold personal
+  grades: gitignored, keep it that way.
+- Between terms Canvas has no `active` courses; `canvas._current_courses`
+  falls back to the latest term.
+- Next tool: `get_assignment_details` (homework help).
+- Tests in `tests/` with fake model and fake Canvas.
 - AI: open-weight models only, zero budget. No paid APIs (no Claude/OpenAI).
   Primary: Groq free tier through `langchain-groq` (`ChatGroq`), key in
   `GROQ_API_KEY`, model name in `GROQ_MODEL` in `.env`. The model must support
@@ -43,8 +54,9 @@ submission status, SIS automation, splitting into many modules, web UI.
 - Store all times in UTC. Convert to `Asia/Phnom_Penh` only for display and
   for parsing user input. `tzdata` is a dependency because Windows has no
   system tz database.
-- Storage: one SQLite file, two tables:
-  `deadlines(uid, course, title, due_at, done)` and `reminders(text, remind_at, sent)`.
+- Storage: one SQLite file (`data/rean_mate.db`), three tables:
+  `deadlines(uid, course, title, due_at, done)`, `reminders(text, remind_at, sent)`
+  and `seen_announcements(id, seen_at)` (added 2026-12-19 for announcement push).
   Use the iCal event UID as the deadline key, so feed refreshes update and do not duplicate.
 - Deadlines come from the Canvas calendar feed (iCal), fetched every few
   hours. Do not replace this with the Canvas API unless asked.

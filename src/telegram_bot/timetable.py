@@ -74,3 +74,9 @@ def classes_today(
 
 def classes_by_day(sessions: list[ClassSession]) -> dict[int, list[ClassSession]]:
     return {day: classes_on(sessions, day) for day in range(7) if classes_on(sessions, day)}
+
+
+def format_session(session: ClassSession) -> str:
+    times = f"{session.start:%H:%M}-{session.end:%H:%M}"
+    room = f" ({session.room})" if session.room else ""
+    return f"{times}  {session.course} {session.title}{room}"

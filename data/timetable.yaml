@@ -1,32 +1,44 @@
-# Weekly class timetable. Times are local Phnom Penh time (Asia/Phnom_Penh).
-# Days: Mon Tue Wed Thu Fri Sat Sun. Quote times ("09:00"), or YAML misreads them.
-# Sample data: replace with your real schedule.
+# Weekly class timetable, edited by hand.
+# Times are local Phnom Penh time. Always quote them: "08:30", not 08:30.
+# Days: Mon Tue Wed Thu Fri Sat Sun.
+# course: course code (for example "CSC 101"); leave "" if unknown.
+
+term:
+  name: Spring 2027
+  start: null   # first day of term, for example 2027-01-11
 
 classes:
-  - course: COSC 221
-    title: Computer Science B
-    days: [Mon, Wed]
-    start: "08:00"
-    end: "09:30"
-    room: B204
+  - course: ""
+    title: Computing Science Fundamentals
+    days: [Mon, Thu]
+    start: "08:30"
+    end: "10:00"
+    room: D17
 
-  - course: COSC 331
-    title: Operating Systems
-    days: [Tue, Thu]
-    start: "10:00"
-    end: "11:30"
-    room: A301
+  - course: ""
+    title: Computer Vision
+    days: [Mon, Thu]
+    start: "12:00"
+    end: "13:30"
+    room: B2
 
-  - course: ITM 201
-    title: Java Programming I
-    days: [Mon, Wed]
-    start: "13:00"
-    end: "14:30"
-    room: Lab 2
+  - course: ""
+    title: Artificial Intelligence
+    days: [Tue, Fri]
+    start: "08:30"
+    end: "10:00"
+    room: ETL-AI
 
-  - course: INF 604
-    title: Data Analysis I
-    days: [Fri]
-    start: "09:00"
-    end: "12:00"
-    room: C105
+  - course: ""
+    title: Data Structure
+    days: [Tue, Fri]
+    start: "10:15"
+    end: "11:45"
+    room: D32
+
+  - course: ""
+    title: Analytic Geometry and Calculus I
+    days: [Tue, Fri]
+    start: "13:45"
+    end: "16:15"
+    room: D1
